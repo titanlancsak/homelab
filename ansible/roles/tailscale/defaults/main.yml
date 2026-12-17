@@ -1,0 +1,3 @@
+tailscale_authkey: ""
+tailscale_hostname: homelab
+tailscale_extra_args: "--ssh"

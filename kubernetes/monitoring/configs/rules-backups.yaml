@@ -1,0 +1,46 @@
+# Backups are only useful if they run and can be restored. Metrics come from
+# the restic systemd units via node-exporter's textfile collector.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: backups
+  annotations:
+    # Keep Prometheus templating ({{ $value }}) away from Flux substitution.
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+spec:
+  groups:
+    - name: backups.restic
+      rules:
+        - alert: BackupMissing
+          expr: absent(restic_backup_last_success_timestamp_seconds)
+          for: 30h
+          labels:
+            severity: warning
+          annotations:
+            summary: No successful restic backup recorded
+            description: The restic backup metrics are missing. Check `systemctl status restic-backup.service`.
+        - alert: BackupTooOld
+          expr: time() - max(restic_backup_last_success_timestamp_seconds) > 26 * 3600
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: Last successful backup is older than 26 hours
+            description: "Last success {{ $value | humanizeDuration }} ago."
+        - alert: BackupFailed
+          expr: max(restic_backup_last_status) != 0
+          labels:
+            severity: critical
+          annotations:
+            summary: Last restic backup run failed
+            description: Check `journalctl -u restic-backup.service`.
+        - alert: RestoreTestFailed
+          expr: |
+            max(restic_restore_test_last_status) != 0
+            or time() - max(restic_restore_test_last_success_timestamp_seconds) > 8 * 86400
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: Weekly restore test failed or did not run
+            description: Check `journalctl -u restic-restore-test.service`.

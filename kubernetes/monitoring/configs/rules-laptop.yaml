@@ -1,0 +1,58 @@
+# Alerts specific to running a cluster on laptop hardware.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: laptop-hardware
+  annotations:
+    # Keep Prometheus templating ({{ $value }}) away from Flux substitution.
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+spec:
+  groups:
+    - name: laptop.power
+      rules:
+        - alert: LaptopOnBattery
+          expr: max(node_power_supply_online{power_supply=~"AC.*|ADP.*|ACAD.*"}) == 0
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: Laptop is running on battery
+            description: AC power has been lost for 2 minutes. Possible power outage.
+        - alert: LaptopBatteryLow
+          expr: |
+            min(node_power_supply_capacity{power_supply=~"BAT.*"}) < 25
+            and on() max(node_power_supply_online{power_supply=~"AC.*|ADP.*|ACAD.*"}) == 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: Battery below 25% while on battery power
+            description: "Battery at {{ $value }}%. Shut down gracefully soon."
+        - alert: LaptopBatteryDegraded
+          expr: |
+            min(node_power_supply_energy_full{power_supply=~"BAT.*"}
+              / node_power_supply_energy_full_design{power_supply=~"BAT.*"}) < 0.6
+          for: 1h
+          labels:
+            severity: info
+          annotations:
+            summary: Battery health below 60% of design capacity
+            description: Runtime during a power outage will be short. Consider replacing the battery.
+    - name: laptop.thermal
+      rules:
+        - alert: LaptopCPUHot
+          expr: max(node_hwmon_temp_celsius{chip=~".*coretemp.*|.*k10temp.*|.*zenpower.*"}) > 85
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: CPU temperature above 85°C
+            description: "CPU at {{ $value | humanize }}°C for 5 minutes. Check airflow and dust (lid closed reduces cooling)."
+        - alert: LaptopCPUCritical
+          expr: max(node_hwmon_temp_celsius{chip=~".*coretemp.*|.*k10temp.*|.*zenpower.*"}) > 95
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: CPU temperature above 95°C
+            description: "CPU at {{ $value | humanize }}°C. Thermal throttling or shutdown is imminent."

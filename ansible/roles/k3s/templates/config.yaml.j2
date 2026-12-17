@@ -1,0 +1,32 @@
+# {{ ansible_managed }}
+node-name: {{ k3s_node_name }}
+write-kubeconfig-mode: "0600"
+tls-san:
+{% for san in k3s_tls_sans %}
+  - {{ san }}
+{% endfor %}
+
+# Embedded etcd (instead of SQLite) gives us scheduled, restorable snapshots.
+cluster-init: true
+etcd-snapshot-schedule-cron: "{{ k3s_etcd_snapshot_cron }}"
+etcd-snapshot-retention: {{ k3s_etcd_snapshot_retention }}
+
+# Encrypt Secrets at rest in etcd.
+secrets-encryption: true
+
+# Use the iptables/nft binaries bundled with K3s, avoiding version skew with
+# Arch's rolling userspace.
+prefer-bundled-bin: true
+
+# CIS-style hardening
+protect-kernel-defaults: true
+kube-apiserver-arg:
+  - "audit-log-path=/var/lib/rancher/k3s/server/logs/audit.log"
+  - "audit-policy-file=/etc/rancher/k3s/audit-policy.yaml"
+  - "audit-log-maxage=30"
+  - "audit-log-maxbackup=10"
+  - "audit-log-maxsize=100"
+kubelet-arg:
+  - "max-pods=150"
+  - "image-gc-high-threshold=80"
+  - "image-gc-low-threshold=60"

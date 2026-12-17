@@ -1,0 +1,29 @@
+# Optional: push alerts to your phone with ntfy (https://ntfy.sh).
+# Pick a hard-to-guess topic name, install the ntfy app and subscribe to it.
+# Save as kubernetes/monitoring/configs/alertmanager-ntfy.yaml and add it to
+# that directory's kustomization.yaml.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: ntfy
+  namespace: monitoring
+  labels:
+    alertmanagerConfig: homelab
+spec:
+  route:
+    receiver: ntfy
+    groupBy: ["alertname"]
+    groupWait: 30s
+    groupInterval: 5m
+    repeatInterval: 4h
+    matchers:
+      - name: severity
+        matchType: "=~"
+        value: "warning|critical"
+  receivers:
+    - name: ntfy
+      webhookConfigs:
+        # ntfy accepts Alertmanager webhooks natively when the message is
+        # templated; for richer formatting use the ntfy-alertmanager bridge.
+        - url: https://ntfy.sh/replace-with-your-secret-topic
+          sendResolved: true

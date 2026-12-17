@@ -1,0 +1,66 @@
+#!/usr/bin/nft -f
+# {{ ansible_managed }}
+#
+# Only this table is managed here. Never `flush ruleset`: K3s owns its own
+# iptables-nft tables and must not be disturbed.
+
+table inet homelab
+delete table inet homelab
+
+table inet homelab {
+  set lan_v4 {
+    type ipv4_addr
+    flags interval
+    elements = { {{ firewall_lan_cidrs | join(', ') }} }
+  }
+
+  set cluster_v4 {
+    type ipv4_addr
+    flags interval
+    elements = { {{ firewall_k3s_pod_cidr }}, {{ firewall_k3s_service_cidr }} }
+  }
+
+  chain input {
+    type filter hook input priority filter; policy drop;
+
+    ct state established,related accept
+    ct state invalid drop
+    iif "lo" accept
+
+    # ICMP / ICMPv6 (rate limited ping, full neighbour discovery)
+    ip protocol icmp icmp type echo-request limit rate 10/second accept
+    ip protocol icmp icmp type { destination-unreachable, time-exceeded, parameter-problem } accept
+    meta l4proto ipv6-icmp accept
+
+    # DHCP / DHCPv6 client replies
+    udp sport 67 udp dport 68 accept
+    ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+
+    # Kubernetes: pods talking to the node (kubelet, API server, metrics)
+    iifname { "cni0", "flannel.1" } accept
+    ip saddr @cluster_v4 accept
+
+    # Tailscale: WireGuard direct connections + selected services over the tailnet
+    udp dport 41641 accept
+    iifname "tailscale0" tcp dport { {{ firewall_tcp_ports_tailnet | join(', ') }} } accept
+
+    # LAN services
+    ip saddr @lan_v4 tcp dport { {{ firewall_tcp_ports_lan | join(', ') }} } accept
+{% if firewall_dns_from_lan %}
+    ip saddr @lan_v4 meta l4proto { tcp, udp } th dport 53 accept
+{% endif %}
+    ip6 saddr fe80::/10 tcp dport { {{ firewall_tcp_ports_lan | join(', ') }} } accept
+
+{% if firewall_log_drops %}
+    limit rate 5/minute burst 10 packets log prefix "nft-homelab-drop: " level info
+{% endif %}
+  }
+
+  # Traffic to LoadBalancer services (Traefik, AdGuard DNS) is DNATed by K3s
+  # and never hits the input chain, so filter it here: only LAN and tailnet
+  # clients may reach DNATed ports.
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    ct status dnat iifname != { "cni0", "flannel.1", "tailscale0", "lo" } ip saddr != @lan_v4 drop
+  }
+}

@@ -1,0 +1,29 @@
+# Optional: publicly trusted certificates via Let's Encrypt DNS-01, for when
+# you own a real domain on Cloudflare. Nothing needs to be exposed to the
+# internet: DNS-01 validates through the Cloudflare API.
+#
+# 1. Create a Cloudflare API token with Zone:DNS:Edit on your zone.
+# 2. Store it as a SOPS secret in kubernetes/secrets/laptop/:
+#      apiVersion: v1
+#      kind: Secret
+#      metadata: { name: cloudflare-api-token, namespace: cert-manager }
+#      stringData: { api-token: "<token>" }
+# 3. Copy this file to kubernetes/infrastructure/configs/, add it to the
+#    kustomization, and point wildcard-certificate.yaml at `letsencrypt`.
+# 4. Set DOMAIN in cluster-settings.yaml to your real (sub)domain.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: you@example.com
+    privateKeySecretRef:
+      name: letsencrypt-account-key
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: api-token

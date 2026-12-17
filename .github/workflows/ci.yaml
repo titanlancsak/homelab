@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  yamllint:
+    name: YAML lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx install yamllint
+      - run: yamllint --strict .
+
+  ansible-lint:
+    name: Ansible lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ansible
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ansible-core ansible-lint
+      - run: ansible-galaxy collection install -r requirements.yml -p collections
+      - run: ansible-playbook playbooks/site.yml --syntax-check
+      - run: ansible-lint --profile production
+
+  kubernetes:
+    name: Kubernetes manifests (kustomize + kubeconform)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Install kustomize and kubeconform
+        run: |
+          go install sigs.k8s.io/kustomize/kustomize/v5@latest
+          go install github.com/yannh/kubeconform/cmd/kubeconform@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - run: ./scripts/validate-kubernetes.sh
+
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck scripts/*.sh
+
+  sops:
+    name: Secrets are encrypted
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          files=$(git ls-files '*.sops.yaml' '*.sops.yml')
+          if [ -n "$files" ]; then ./scripts/check-sops-encrypted.sh $files; fi
+
+  security:
+    name: Security scans (Trivy + Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Run scanners from pinned container images rather than third-party
+      # actions, keeping the CI supply chain small and auditable.
+      - name: Trivy misconfiguration scan
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.58.1 \
+            config --exit-code 1 --severity HIGH,CRITICAL \
+            --skip-dirs ansible/collections .
+      - name: Gitleaks secret scan
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src zricethezav/gitleaks:v8.21.2 \
+            detect --source . --redact --verbose

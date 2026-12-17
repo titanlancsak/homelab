@@ -1,0 +1,6 @@
+flux_kubeconfig: /etc/rancher/k3s/k3s.yaml
+# age private key used by Flux to decrypt SOPS secrets in the cluster.
+flux_sops_age_key_file: "{{ lookup('ansible.builtin.env', 'SOPS_AGE_KEY_FILE') | default('/home/' + homelab_admin_user + '/.config/sops/age/keys.txt', true) }}"
+# A GitHub fine-grained token (Administration + Contents read/write on the
+# repo) is needed only for the first `flux bootstrap`. Pass it via env.
+flux_github_token: "{{ lookup('ansible.builtin.env', 'GITHUB_TOKEN') }}"

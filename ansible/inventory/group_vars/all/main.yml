@@ -1,0 +1,31 @@
+# ---------------------------------------------------------------------------
+# Site-wide settings. Override role defaults here.
+# Secrets live in secrets.sops.yaml (encrypted with SOPS/age), never here.
+# ---------------------------------------------------------------------------
+
+# Unprivileged admin account that already exists on the laptop.
+homelab_admin_user: "{{ lookup('ansible.builtin.env', 'SUDO_USER') | default(lookup('ansible.builtin.env', 'USER'), true) }}"
+
+# SSH public keys allowed to log in as the admin user. When at least one key
+# is set, password authentication is disabled.
+homelab_admin_ssh_public_keys: []
+#  - "ssh-ed25519 AAAA... you@desktop"
+
+homelab_timezone: America/Sao_Paulo
+
+# Networks allowed to reach host services (SSH, HTTP/S, DNS).
+homelab_lan_cidrs:
+  - 192.168.0.0/16
+  - 10.0.0.0/8
+  - 172.16.0.0/12
+
+# GitOps source repository (used by `flux bootstrap github`).
+flux_github_owner: titanlancsak
+flux_github_repository: homelab
+flux_github_branch: main
+flux_cluster_path: kubernetes/clusters/laptop
+
+# Restic repository. Examples:
+#   /mnt/backup/restic                       (external USB disk)
+#   s3:s3.us-west-002.backblazeb2.com/bucket (Backblaze B2, S3 API)
+restic_repository: /var/backups/restic

@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Homelab host firewall (nftables table inet homelab)
+Wants=network-pre.target
+Before=network-pre.target k3s.service tailscaled.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/nft --file /etc/nftables.d/homelab.nft
+ExecReload=/usr/bin/nft --file /etc/nftables.d/homelab.nft
+ExecStop=/usr/bin/nft delete table inet homelab
+
+[Install]
+WantedBy=multi-user.target

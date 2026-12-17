@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Weekly restore test: a backup you have never restored is not a backup.
+#  1. Verify repository integrity and a random subset of pack data.
+#  2. Restore the latest snapshot's canary + etcd snapshots into a temp dir.
+#  3. Check the canary is recent and the etcd snapshot is non-empty.
+set -euo pipefail
+
+TEXTFILE_DIR="{{ restic_textfile_dir }}"
+METRICS_FILE="${TEXTFILE_DIR}/restic_restore_test.prom"
+RESTORE_DIR=$(mktemp -d /var/tmp/restic-restore-test.XXXXXX)
+MAX_AGE_SECONDS=$(( 48 * 3600 ))
+
+write_metrics() {
+  local status=$1
+  local tmp
+  tmp=$(mktemp "${TEXTFILE_DIR}/.restic_restore.XXXXXX")
+  {
+    echo "# HELP restic_restore_test_last_status Exit status of the last restore test (0 = success)."
+    echo "# TYPE restic_restore_test_last_status gauge"
+    echo "restic_restore_test_last_status ${status}"
+    if [[ ${status} -eq 0 ]]; then
+      echo "# HELP restic_restore_test_last_success_timestamp_seconds Last successful restore test."
+      echo "# TYPE restic_restore_test_last_success_timestamp_seconds gauge"
+      echo "restic_restore_test_last_success_timestamp_seconds $(date +%s)"
+    elif [[ -f ${METRICS_FILE} ]]; then
+      grep '^restic_restore_test_last_success_timestamp_seconds' "${METRICS_FILE}" || true
+    fi
+  } > "${tmp}"
+  chmod 0644 "${tmp}"
+  mv "${tmp}" "${METRICS_FILE}"
+  rm -rf "${RESTORE_DIR}"
+}
+trap 'write_metrics $?' EXIT
+
+set -a
+# shellcheck disable=SC1091
+. /etc/restic/restic.env
+set +a
+
+echo ">> Checking repository integrity"
+restic check --read-data-subset={{ restic_check_read_data_subset }}
+
+echo ">> Restoring canary and etcd snapshots from latest snapshot"
+restic restore latest \
+  --target "${RESTORE_DIR}" \
+  --include /var/lib/homelab-canary \
+  --include /var/lib/rancher/k3s/server/db/snapshots
+
+CANARY="${RESTORE_DIR}/var/lib/homelab-canary/canary.txt"
+[[ -s ${CANARY} ]] || { echo "Canary missing from restore"; exit 1; }
+AGE=$(( $(date -u +%s) - $(cat "${CANARY}") ))
+(( AGE < MAX_AGE_SECONDS )) || { echo "Latest snapshot is ${AGE}s old"; exit 1; }
+
+SNAPSHOT=$(find "${RESTORE_DIR}/var/lib/rancher/k3s/server/db/snapshots" -type f -size +1k | head -n1)
+[[ -n ${SNAPSHOT} ]] || { echo "No etcd snapshot restored"; exit 1; }
+
+echo ">> Restore test passed (canary age ${AGE}s, etcd snapshot ${SNAPSHOT##*/})"

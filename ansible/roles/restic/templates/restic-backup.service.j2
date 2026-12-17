@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Restic backup of homelab state
+Wants=network-online.target
+After=network-online.target k3s.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/restic-backup.sh
+Nice=10
+IOSchedulingClass=idle

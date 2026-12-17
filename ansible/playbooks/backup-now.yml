@@ -1,0 +1,13 @@
+- name: Run an on-demand backup and restore test
+  hosts: homelab
+  become: true
+  tasks:
+    - name: Run restic backup
+      ansible.builtin.systemd_service:
+        name: restic-backup.service
+        state: started
+
+    - name: Run restore test
+      ansible.builtin.systemd_service:
+        name: restic-restore-test.service
+        state: started

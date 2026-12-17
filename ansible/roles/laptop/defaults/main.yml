@@ -1,0 +1,15 @@
+# Keep running with the lid closed and never suspend.
+laptop_ignore_lid: true
+laptop_disable_sleep: true
+
+# Boot to a text console instead of a desktop session (saves ~1 GB RAM).
+laptop_headless: false
+
+# Turn the internal screen backlight off at boot.
+laptop_backlight_off: false
+
+# Stop charging at this percentage to preserve battery health while the
+# laptop is always plugged in. Only works on hardware whose driver exposes
+# charge_control_end_threshold (ThinkPad, ASUS, Dell, some HP/Lenovo).
+laptop_battery_charge_limit: 80
+laptop_battery_name: BAT0

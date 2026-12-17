@@ -1,0 +1,10 @@
+- name: Validate and restart sshd
+  listen: Validate and restart sshd
+  ansible.builtin.command: /usr/bin/sshd -t
+  changed_when: false
+  notify: Restart sshd
+
+- name: Restart sshd
+  ansible.builtin.systemd_service:
+    name: sshd.service
+    state: restarted

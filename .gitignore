@@ -1,0 +1,21 @@
+# Secrets: never commit plaintext keys or decrypted files
+*.agekey
+keys.txt
+*.dec.yaml
+*.dec.yml
+.env
+*.env
+!*.env.example
+kubeconfig
+*.kubeconfig
+
+# Ansible
+*.retry
+.ansible/
+ansible/collections/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store

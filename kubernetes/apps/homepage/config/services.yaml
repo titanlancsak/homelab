@@ -1,0 +1,32 @@
+- Infrastructure:
+    - Grafana:
+        href: https://grafana.${DOMAIN}
+        description: Dashboards (laptop temps, battery, cluster)
+        icon: grafana.svg
+        siteMonitor: http://kube-prometheus-stack-grafana.monitoring.svc
+    - Prometheus:
+        href: https://prometheus.${DOMAIN}
+        description: Metrics and alert rules
+        icon: prometheus.svg
+        siteMonitor: http://kube-prometheus-stack-prometheus.monitoring.svc:9090/-/healthy
+    - Alertmanager:
+        href: https://alertmanager.${DOMAIN}
+        description: Active alerts and silences
+        icon: alertmanager.svg
+        siteMonitor: http://kube-prometheus-stack-alertmanager.monitoring.svc:9093/-/healthy
+    - Uptime Kuma:
+        href: https://status.${DOMAIN}
+        description: Black-box uptime checks
+        icon: uptime-kuma.svg
+        siteMonitor: http://uptime-kuma.monitoring.svc
+- Apps:
+    - Vaultwarden:
+        href: https://vault.${DOMAIN}
+        description: Password manager (Bitwarden compatible)
+        icon: vaultwarden.svg
+        siteMonitor: http://vaultwarden.vaultwarden.svc/alive
+    - AdGuard Home:
+        href: https://adguard.${DOMAIN}
+        description: Network-wide DNS ad blocking
+        icon: adguard-home.svg
+        siteMonitor: http://adguard-home.adguard.svc

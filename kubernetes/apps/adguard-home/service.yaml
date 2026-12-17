@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: adguard-home
+spec:
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Exposed on the node's LAN IP port 53 by K3s ServiceLB (klipper-lb).
+apiVersion: v1
+kind: Service
+metadata:
+  name: adguard-dns
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  ports:
+    - name: dns-udp
+      port: 53
+      targetPort: dns-udp
+      protocol: UDP
+    - name: dns-tcp
+      port: 53
+      targetPort: dns-tcp
+      protocol: TCP

@@ -1,0 +1,11 @@
+# Leave k3s_version empty to follow k3s_channel; pin it (e.g. "v1.33.5+k3s1")
+# for reproducible rebuilds. Renovate can bump it.
+k3s_version: ""
+k3s_channel: stable
+k3s_node_name: "{{ inventory_hostname }}"
+k3s_tls_sans:
+  - "{{ ansible_facts['hostname'] }}"
+  - "{{ tailscale_hostname | default('homelab') }}"
+k3s_etcd_snapshot_cron: "0 */12 * * *"
+k3s_etcd_snapshot_retention: 6
+k3s_kubeconfig_user: "{{ homelab_admin_user }}"

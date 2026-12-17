@@ -1,0 +1,109 @@
+- name: Load kernel modules required by Kubernetes networking
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+    persistent: present
+  loop:
+    - overlay
+    - br_netfilter
+
+- name: Apply Kubernetes sysctls
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-k3s.conf
+    sysctl_set: true
+  loop: "{{ k3s_sysctl | dict2items }}"
+  vars:
+    k3s_sysctl:
+      net.ipv4.ip_forward: 1
+      net.ipv6.conf.all.forwarding: 1
+      net.bridge.bridge-nf-call-iptables: 1
+      net.bridge.bridge-nf-call-ip6tables: 1
+      fs.inotify.max_user_instances: 1024
+      fs.inotify.max_user_watches: 524288
+      # Required by --protect-kernel-defaults (CIS benchmark)
+      vm.panic_on_oom: 0
+      vm.overcommit_memory: 1
+      kernel.panic: 10
+      kernel.panic_on_oops: 1
+
+- name: Create K3s config directory
+  ansible.builtin.file:
+    path: /etc/rancher/k3s
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Render K3s config
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: /etc/rancher/k3s/config.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart k3s
+
+- name: Render API server audit policy
+  ansible.builtin.template:
+    src: audit-policy.yaml.j2
+    dest: /etc/rancher/k3s/audit-policy.yaml
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart k3s
+
+- name: Download the K3s installer
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: /usr/local/bin/k3s-install.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install K3s
+  ansible.builtin.command: /usr/local/bin/k3s-install.sh
+  args:
+    creates: /usr/local/bin/k3s
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+    INSTALL_K3S_CHANNEL: "{{ k3s_channel }}"
+    INSTALL_K3S_SKIP_START: "false"
+
+- name: Enable K3s
+  ansible.builtin.systemd_service:
+    name: k3s.service
+    enabled: true
+    state: started
+
+- name: Flush handlers so config changes are applied before waiting
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for the node to become Ready
+  ansible.builtin.command: /usr/local/bin/k3s kubectl wait --for=condition=Ready node --all --timeout=300s
+  changed_when: false
+  retries: 10
+  delay: 10
+  register: k3s_node_ready
+  until: k3s_node_ready.rc == 0
+
+- name: Look up admin user home
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ k3s_kubeconfig_user }}"
+
+- name: Create ~/.kube for the admin user
+  ansible.builtin.file:
+    path: "{{ getent_passwd[k3s_kubeconfig_user][4] }}/.kube"
+    state: directory
+    owner: "{{ k3s_kubeconfig_user }}"
+    mode: "0700"
+
+- name: Copy kubeconfig for the admin user
+  ansible.builtin.copy:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: "{{ getent_passwd[k3s_kubeconfig_user][4] }}/.kube/config"
+    remote_src: true
+    owner: "{{ k3s_kubeconfig_user }}"
+    mode: "0600"

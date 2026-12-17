@@ -1,0 +1,66 @@
+- name: Ignore lid switch and idle actions
+  ansible.builtin.copy:
+    dest: /etc/systemd/logind.conf.d/10-homelab.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Login]
+      HandleLidSwitch=ignore
+      HandleLidSwitchExternalPower=ignore
+      HandleLidSwitchDocked=ignore
+      IdleAction=ignore
+  when: laptop_ignore_lid | bool
+  notify: Reload logind
+
+- name: Mask sleep targets
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    masked: true
+  loop:
+    - sleep.target
+    - suspend.target
+    - hibernate.target
+    - hybrid-sleep.target
+    - suspend-then-hibernate.target
+  when: laptop_disable_sleep | bool
+
+- name: Set default boot target
+  ansible.builtin.command: >-
+    systemctl set-default {{ 'multi-user.target' if laptop_headless | bool else 'graphical.target' }}
+  register: laptop_default_target
+  changed_when: "'Created symlink' in laptop_default_target.stderr"
+
+- name: Check for battery charge threshold support
+  ansible.builtin.stat:
+    path: "/sys/class/power_supply/{{ laptop_battery_name }}/charge_control_end_threshold"
+  register: laptop_charge_threshold
+
+- name: Persist battery charge limit
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/homelab-battery.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      w /sys/class/power_supply/{{ laptop_battery_name }}/charge_control_end_threshold - - - - {{ laptop_battery_charge_limit }}
+  when: laptop_charge_threshold.stat.exists
+  notify: Apply tmpfiles
+
+- name: Turn backlight off at boot
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/homelab-backlight.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      w /sys/class/backlight/*/brightness - - - - 0
+  when: laptop_backlight_off | bool
+  notify: Apply tmpfiles
+
+- name: Report missing charge-limit support
+  ansible.builtin.debug:
+    msg: >-
+      This laptop does not expose charge_control_end_threshold; battery
+      charge limiting skipped. Check your vendor tool (e.g. TLP) instead.
+  when: not laptop_charge_threshold.stat.exists

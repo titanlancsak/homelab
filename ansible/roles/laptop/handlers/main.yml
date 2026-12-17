@@ -1,0 +1,8 @@
+# SIGHUP makes logind re-read its config without killing user sessions.
+- name: Reload logind
+  ansible.builtin.command: systemctl kill --signal=HUP systemd-logind.service
+  changed_when: true
+
+- name: Apply tmpfiles
+  ansible.builtin.command: systemd-tmpfiles --create
+  changed_when: true

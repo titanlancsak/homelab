@@ -1,0 +1,47 @@
+- name: Install nftables
+  community.general.pacman:
+    name: nftables
+    state: present
+
+# Arch's stock nftables.service runs `nft flush ruleset` on stop/reload,
+# which would wipe the rules K3s (kube-proxy, flannel) manages. We keep it
+# disabled and load our own table with a dedicated unit instead.
+- name: Disable the stock nftables.service
+  ansible.builtin.systemd_service:
+    name: nftables.service
+    enabled: false
+    state: stopped
+
+- name: Create rules directory
+  ansible.builtin.file:
+    path: /etc/nftables.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Render host firewall rules
+  ansible.builtin.template:
+    src: homelab.nft.j2
+    dest: /etc/nftables.d/homelab.nft
+    owner: root
+    group: root
+    mode: "0600"
+    validate: /usr/bin/nft --check --file %s
+  notify: Reload homelab firewall
+
+- name: Install homelab-firewall unit
+  ansible.builtin.template:
+    src: homelab-firewall.service.j2
+    dest: /etc/systemd/system/homelab-firewall.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload homelab firewall
+
+- name: Enable homelab-firewall
+  ansible.builtin.systemd_service:
+    name: homelab-firewall.service
+    enabled: true
+    state: started
+    daemon_reload: true

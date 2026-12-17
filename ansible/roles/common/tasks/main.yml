@@ -1,0 +1,59 @@
+- name: Upgrade the system
+  community.general.pacman:
+    update_cache: true
+    upgrade: true
+  when: common_full_upgrade | bool
+
+- name: Install base packages
+  community.general.pacman:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Set timezone
+  community.general.timezone:
+    name: "{{ homelab_timezone }}"
+
+- name: Enable NTP time sync
+  ansible.builtin.systemd_service:
+    name: systemd-timesyncd.service
+    enabled: true
+    state: started
+
+- name: Cap journald disk usage
+  ansible.builtin.template:
+    src: journald.conf.j2
+    dest: /etc/systemd/journald.conf.d/10-homelab.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart journald
+
+- name: Configure reflector (fastest Brazilian/global mirrors)
+  ansible.builtin.copy:
+    dest: /etc/xdg/reflector/reflector.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      --save /etc/pacman.d/mirrorlist
+      --protocol https
+      --country Brazil,United States
+      --latest 10
+      --sort rate
+
+- name: Enable maintenance timers
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - paccache.timer
+    - reflector.timer
+    - fstrim.timer
+
+- name: Authorize admin SSH keys
+  ansible.posix.authorized_key:
+    user: "{{ homelab_admin_user }}"
+    key: "{{ item }}"
+    state: present
+  loop: "{{ homelab_admin_ssh_public_keys }}"

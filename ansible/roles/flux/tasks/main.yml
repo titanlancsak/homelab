@@ -1,0 +1,68 @@
+- name: Install the Flux CLI
+  ansible.builtin.shell: |
+    set -euo pipefail
+    curl -fsSL https://fluxcd.io/install.sh | bash
+  args:
+    executable: /bin/bash
+    creates: /usr/local/bin/flux
+
+- name: Check the age key exists
+  ansible.builtin.stat:
+    path: "{{ flux_sops_age_key_file }}"
+  register: flux_age_key
+
+- name: Fail without an age key
+  ansible.builtin.fail:
+    msg: "age key not found at {{ flux_sops_age_key_file }}. Run scripts/bootstrap-secrets.sh first."
+  when: not flux_age_key.stat.exists
+
+- name: Create the sops-age secret for Flux
+  ansible.builtin.shell: |
+    set -euo pipefail
+    kubectl create namespace flux-system --dry-run=client -o yaml | kubectl apply -f -
+    kubectl -n flux-system create secret generic sops-age \
+      --from-file=age.agekey={{ flux_sops_age_key_file | quote }} \
+      --dry-run=client -o yaml | kubectl apply -f -
+  args:
+    executable: /bin/bash
+  environment:
+    KUBECONFIG: "{{ flux_kubeconfig }}"
+    PATH: "/usr/local/bin:{{ ansible_facts['env']['PATH'] }}"
+  register: flux_sops_secret
+  changed_when: "'configured' in flux_sops_secret.stdout or 'created' in flux_sops_secret.stdout"
+  no_log: true
+
+- name: Check whether Flux is already bootstrapped
+  ansible.builtin.command: kubectl -n flux-system get kustomization flux-system
+  environment:
+    KUBECONFIG: "{{ flux_kubeconfig }}"
+    PATH: "/usr/local/bin:{{ ansible_facts['env']['PATH'] }}"
+  register: flux_bootstrapped
+  changed_when: false
+  failed_when: false
+
+- name: Bootstrap Flux from GitHub
+  ansible.builtin.command: >-
+    flux bootstrap github
+    --owner={{ flux_github_owner }}
+    --repository={{ flux_github_repository }}
+    --branch={{ flux_github_branch }}
+    --path={{ flux_cluster_path }}
+    --personal
+  environment:
+    KUBECONFIG: "{{ flux_kubeconfig }}"
+    GITHUB_TOKEN: "{{ flux_github_token }}"
+    PATH: "/usr/local/bin:{{ ansible_facts['env']['PATH'] }}"
+  changed_when: true
+  when:
+    - flux_bootstrapped.rc != 0
+    - flux_github_token | length > 0
+
+- name: Explain how to bootstrap manually
+  ansible.builtin.debug:
+    msg: >-
+      Flux is not bootstrapped and GITHUB_TOKEN is not set. Re-run with
+      `GITHUB_TOKEN=<token> ansible-playbook playbooks/site.yml --tags flux -K`.
+  when:
+    - flux_bootstrapped.rc != 0
+    - flux_github_token | length == 0

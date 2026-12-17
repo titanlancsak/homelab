@@ -1,0 +1,18 @@
+- name: Provision the homelab laptop
+  hosts: homelab
+  become: true
+  pre_tasks:
+    - name: Assert the target is Arch Linux
+      ansible.builtin.assert:
+        that: ansible_facts['os_family'] == 'Archlinux'
+        fail_msg: "This playbook only supports Arch Linux."
+  roles:
+    - { role: common, tags: [common] }
+    - { role: hardening, tags: [hardening] }
+    - { role: firewall, tags: [firewall] }
+    - { role: fail2ban, tags: [fail2ban] }
+    - { role: laptop, tags: [laptop] }
+    - { role: tailscale, tags: [tailscale] }
+    - { role: k3s, tags: [k3s] }
+    - { role: restic, tags: [restic, backup] }
+    - { role: flux, tags: [flux, gitops] }

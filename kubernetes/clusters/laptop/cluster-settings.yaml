@@ -1,0 +1,14 @@
+# Non-secret, cluster-wide variables substituted into manifests by Flux
+# (postBuild.substituteFrom). Secrets go in kubernetes/secrets/ (SOPS).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-settings
+  namespace: flux-system
+data:
+  # RFC 8375 reserves home.arpa for home networks: it never collides with a
+  # real public domain.
+  DOMAIN: lab.home.arpa
+  TIMEZONE: America/Sao_Paulo
+  # Set to "false" after creating your Vaultwarden account.
+  VAULTWARDEN_SIGNUPS_ALLOWED: "true"

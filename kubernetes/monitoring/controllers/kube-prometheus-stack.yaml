@@ -1,0 +1,155 @@
+# Prometheus Operator, Prometheus, Alertmanager, Grafana, node-exporter and
+# kube-state-metrics. Tuned for a single, resource-constrained node.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kube-prometheus-stack
+  namespace: monitoring
+spec:
+  interval: 1h
+  timeout: 15m
+  chart:
+    spec:
+      chart: kube-prometheus-stack
+      version: ">=70.0.0"
+      sourceRef:
+        kind: HelmRepository
+        name: prometheus-community
+        namespace: flux-system
+  install:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  values:
+    # K3s runs these components inside the k3s binary; their endpoints are
+    # not scrapeable the usual way, so disable the default scrape targets.
+    kubeControllerManager:
+      enabled: false
+    kubeScheduler:
+      enabled: false
+    kubeProxy:
+      enabled: false
+    kubeEtcd:
+      enabled: false
+
+    defaultRules:
+      rules:
+        kubeControllerManager: false
+        kubeSchedulerAlerting: false
+        kubeSchedulerRecording: false
+        kubeProxy: false
+        etcd: false
+
+    prometheus:
+      ingress:
+        enabled: true
+        ingressClassName: traefik
+        annotations:
+          traefik.ingress.kubernetes.io/router.middlewares: kube-system-security-headers@kubernetescrd
+        hosts:
+          - prometheus.${DOMAIN}
+        tls:
+          - hosts:
+              - prometheus.${DOMAIN}
+      prometheusSpec:
+        retention: 15d
+        retentionSize: 8GB
+        # Pick up every ServiceMonitor/PodMonitor/PrometheusRule in the
+        # cluster, not only the ones labelled for this Helm release.
+        ruleSelectorNilUsesHelmValues: false
+        serviceMonitorSelectorNilUsesHelmValues: false
+        podMonitorSelectorNilUsesHelmValues: false
+        probeSelectorNilUsesHelmValues: false
+        resources:
+          requests:
+            cpu: 100m
+            memory: 512Mi
+          limits:
+            memory: 1536Mi
+        storageSpec:
+          volumeClaimTemplate:
+            spec:
+              accessModes: ["ReadWriteOnce"]
+              resources:
+                requests:
+                  storage: 10Gi
+
+    alertmanager:
+      ingress:
+        enabled: true
+        ingressClassName: traefik
+        annotations:
+          traefik.ingress.kubernetes.io/router.middlewares: kube-system-security-headers@kubernetescrd
+        hosts:
+          - alertmanager.${DOMAIN}
+        tls:
+          - hosts:
+              - alertmanager.${DOMAIN}
+      alertmanagerSpec:
+        # Notification receivers are added as AlertmanagerConfig objects
+        # (see docs/examples/alertmanager-ntfy.yaml) so they can be SOPS
+        # encrypted without touching this release.
+        alertmanagerConfigSelector:
+          matchLabels:
+            alertmanagerConfig: homelab
+        alertmanagerConfigMatcherStrategy:
+          type: None
+        storage:
+          volumeClaimTemplate:
+            spec:
+              accessModes: ["ReadWriteOnce"]
+              resources:
+                requests:
+                  storage: 1Gi
+
+    grafana:
+      defaultDashboardsTimezone: browser
+      admin:
+        existingSecret: grafana-admin
+        userKey: admin-user
+        passwordKey: admin-password
+      persistence:
+        enabled: true
+        size: 2Gi
+      ingress:
+        enabled: true
+        ingressClassName: traefik
+        annotations:
+          traefik.ingress.kubernetes.io/router.middlewares: kube-system-security-headers@kubernetescrd
+        hosts:
+          - grafana.${DOMAIN}
+        tls:
+          - hosts:
+              - grafana.${DOMAIN}
+      grafana.ini:
+        server:
+          root_url: https://grafana.${DOMAIN}
+        analytics:
+          check_for_updates: false
+          reporting_enabled: false
+      sidecar:
+        dashboards:
+          enabled: true
+          searchNamespace: ALL
+          folderAnnotation: grafana_folder
+          provider:
+            foldersFromFilesStructure: true
+      additionalDataSources:
+        - name: Loki
+          type: loki
+          uid: loki
+          url: http://loki.monitoring.svc.cluster.local:3100
+          access: proxy
+
+    prometheus-node-exporter:
+      # hwmon (CPU temperature), thermal_zone and power_supply (battery, AC)
+      # collectors are enabled by default. The textfile collector reads the
+      # restic backup metrics written by the host's systemd timers.
+      extraArgs:
+        - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+|var/lib/kubelet/.+|run/k3s/.+)($|/)
+        - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|tmpfs)$
+        - --collector.textfile.directory=/host/root/var/lib/node_exporter/textfile

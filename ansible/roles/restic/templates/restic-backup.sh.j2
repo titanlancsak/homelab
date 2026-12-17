@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Nightly backup: etcd snapshot + PV data -> restic, then prune.
+# Exposes Prometheus metrics through node-exporter's textfile collector.
+set -euo pipefail
+
+TEXTFILE_DIR="{{ restic_textfile_dir }}"
+METRICS_FILE="${TEXTFILE_DIR}/restic_backup.prom"
+START=$(date +%s)
+
+write_metrics() {
+  local status=$1
+  local tmp
+  tmp=$(mktemp "${TEXTFILE_DIR}/.restic_backup.XXXXXX")
+  {
+    echo "# HELP restic_backup_last_run_timestamp_seconds Last time the backup job ran."
+    echo "# TYPE restic_backup_last_run_timestamp_seconds gauge"
+    echo "restic_backup_last_run_timestamp_seconds $(date +%s)"
+    echo "# HELP restic_backup_last_status Exit status of the last backup (0 = success)."
+    echo "# TYPE restic_backup_last_status gauge"
+    echo "restic_backup_last_status ${status}"
+    echo "# HELP restic_backup_duration_seconds Duration of the last backup run."
+    echo "# TYPE restic_backup_duration_seconds gauge"
+    echo "restic_backup_duration_seconds $(( $(date +%s) - START ))"
+    if [[ ${status} -eq 0 ]]; then
+      echo "# HELP restic_backup_last_success_timestamp_seconds Last successful backup."
+      echo "# TYPE restic_backup_last_success_timestamp_seconds gauge"
+      echo "restic_backup_last_success_timestamp_seconds $(date +%s)"
+    elif [[ -f ${METRICS_FILE} ]]; then
+      grep '^restic_backup_last_success_timestamp_seconds' "${METRICS_FILE}" || true
+    fi
+  } > "${tmp}"
+  chmod 0644 "${tmp}"
+  mv "${tmp}" "${METRICS_FILE}"
+}
+trap 'write_metrics $?' EXIT
+
+set -a
+# shellcheck disable=SC1091
+. /etc/restic/restic.env
+set +a
+
+# Canary file: the weekly restore test checks it comes back intact.
+date -u +%s > /var/lib/homelab-canary/canary.txt
+
+# Consistent point-in-time copy of cluster state.
+if command -v k3s >/dev/null 2>&1; then
+  k3s etcd-snapshot save --name restic-pre-backup
+fi
+
+# Only back up paths that exist (restic exits non-zero on missing ones).
+BACKUP_PATHS=()
+for path in \
+{% for path in restic_backup_paths %}
+  "{{ path }}"{{ ' \\' if not loop.last else '' }}
+{% endfor %}
+do
+  if [[ -e ${path} ]]; then BACKUP_PATHS+=("${path}"); fi
+done
+
+restic backup \
+  --tag scheduled \
+  --exclude-file /etc/restic/excludes \
+  --one-file-system \
+  "${BACKUP_PATHS[@]}"
+
+restic forget --prune \
+  --keep-daily {{ restic_keep_daily }} \
+  --keep-weekly {{ restic_keep_weekly }} \
+  --keep-monthly {{ restic_keep_monthly }}

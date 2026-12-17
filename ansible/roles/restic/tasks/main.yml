@@ -1,0 +1,95 @@
+- name: Validate restic settings
+  ansible.builtin.assert:
+    that:
+      - restic_password | length > 0
+      - restic_password != 'change-me'
+    fail_msg: >-
+      restic_password is not set. Run scripts/bootstrap-secrets.sh to create
+      ansible/inventory/group_vars/all/secrets.sops.yaml.
+
+- name: Install restic
+  community.general.pacman:
+    name: restic
+    state: present
+
+- name: Create restic and metrics directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /etc/restic, mode: "0700" }
+    - { path: "{{ restic_textfile_dir }}", mode: "0755" }
+    - { path: /var/lib/homelab-canary, mode: "0755" }
+
+- name: Create local repository directory
+  ansible.builtin.file:
+    path: "{{ restic_repository }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: restic_repository.startswith('/')
+
+- name: Write restic environment
+  ansible.builtin.template:
+    src: restic.env.j2
+    dest: /etc/restic/restic.env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Write restic exclude list
+  ansible.builtin.copy:
+    dest: /etc/restic/excludes
+    owner: root
+    group: root
+    mode: "0644"
+    content: "{{ restic_excludes | join('\n') }}\n"
+
+- name: Install backup scripts
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/usr/local/bin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - restic-backup.sh
+    - restic-restore-test.sh
+
+- name: Install systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - restic-backup.service
+    - restic-backup.timer
+    - restic-restore-test.service
+    - restic-restore-test.timer
+  notify: Reload systemd
+
+- name: Initialise the restic repository if needed
+  ansible.builtin.shell: |
+    set -a; . /etc/restic/restic.env; set +a
+    restic cat config >/dev/null 2>&1 || restic init
+  args:
+    executable: /bin/bash
+  register: restic_init
+  changed_when: "'created restic repository' in restic_init.stdout"
+
+- name: Enable backup timers
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop:
+    - restic-backup.timer
+    - restic-restore-test.timer

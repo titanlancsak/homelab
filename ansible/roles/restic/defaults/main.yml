@@ -1,0 +1,27 @@
+restic_repository: /var/backups/restic
+restic_password: ""
+restic_s3_access_key_id: ""
+restic_s3_secret_access_key: ""
+
+restic_backup_paths:
+  - /var/lib/rancher/k3s/storage            # PersistentVolume data (local-path)
+  - /var/lib/rancher/k3s/server/db/snapshots # etcd snapshots
+  - /var/lib/rancher/k3s/server/token
+  - /var/lib/rancher/k3s/server/cred
+  - /var/lib/rancher/k3s/server/tls
+  - /etc/rancher
+  - /var/lib/homelab-canary
+
+restic_excludes:
+  - "**/cache/**"
+  - "**/*.tmp"
+
+restic_keep_daily: 7
+restic_keep_weekly: 4
+restic_keep_monthly: 6
+
+restic_backup_on_calendar: "*-*-* 03:00:00"
+restic_restore_test_on_calendar: "Sun *-*-* 05:00:00"
+restic_check_read_data_subset: "5%"
+
+restic_textfile_dir: /var/lib/node_exporter/textfile

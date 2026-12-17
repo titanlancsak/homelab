@@ -1,0 +1,22 @@
+# K3s ships Traefik as a packaged Helm chart; HelmChartConfig overrides its
+# values without replacing K3s' lifecycle management.
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    additionalArguments:
+      - "--entryPoints.web.http.redirections.entryPoint.to=websecure"
+      - "--entryPoints.web.http.redirections.entryPoint.scheme=https"
+      - "--entryPoints.web.http.redirections.entryPoint.permanent=true"
+    logs:
+      access:
+        enabled: true
+    providers:
+      kubernetesCRD:
+        allowCrossNamespace: true
+    metrics:
+      prometheus:
+        entryPoint: metrics

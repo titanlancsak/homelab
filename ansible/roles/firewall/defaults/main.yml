@@ -1,0 +1,15 @@
+firewall_lan_cidrs: "{{ homelab_lan_cidrs }}"
+firewall_k3s_pod_cidr: 10.42.0.0/16
+firewall_k3s_service_cidr: 10.43.0.0/16
+firewall_tailscale_cidr: 100.64.0.0/10
+firewall_tcp_ports_lan:
+  - 22     # SSH
+  - 80     # HTTP (redirects to HTTPS)
+  - 443    # HTTPS (Traefik)
+firewall_tcp_ports_tailnet:
+  - 22
+  - 80
+  - 443
+  - 6443   # Kubernetes API (kubectl over Tailscale)
+firewall_dns_from_lan: true
+firewall_log_drops: true

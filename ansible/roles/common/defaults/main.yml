@@ -1,0 +1,25 @@
+# Run a full system upgrade (pacman -Syu) before installing packages.
+# Arch does not support partial upgrades, so installing with a fresh
+# package database but without upgrading is unsafe.
+common_full_upgrade: true
+
+common_packages:
+  - base-devel
+  - git
+  - vim
+  - htop
+  - btop
+  - curl
+  - jq
+  - yq
+  - rsync
+  - lm_sensors
+  - smartmontools
+  - pacman-contrib
+  - reflector
+  - age
+  - sops
+  - helm
+  - k9s
+
+common_journald_max_use: 1G
