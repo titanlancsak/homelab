@@ -1,3 +1,9 @@
 tailscale_authkey: ""
 tailscale_hostname: homelab
 tailscale_extra_args: "--ssh"
+
+# Advertise the laptop's own LAN address as a /32 subnet route, so the
+# *.lab.home.arpa DNS answer (the LAN IP) works both at home and from any
+# tailnet device away from home. Approve the route once in the admin console.
+tailscale_advertise_lan_ip: true
+tailscale_lan_ip: "{{ ansible_facts['default_ipv4']['address'] | default('') }}"

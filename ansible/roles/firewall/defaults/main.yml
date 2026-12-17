@@ -12,4 +12,6 @@ firewall_tcp_ports_tailnet:
   - 443
   - 6443   # Kubernetes API (kubectl over Tailscale)
 firewall_dns_from_lan: true
+# Serve DNS (AdGuard) to tailnet clients, used by Tailscale split DNS.
+firewall_dns_from_tailnet: true
 firewall_log_drops: true

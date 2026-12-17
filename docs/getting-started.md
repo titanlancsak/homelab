@@ -82,6 +82,12 @@ kubectl get pods -A
    # Arch: sudo trust anchor homelab-root-ca.crt
    ```
 
+## 6b. Access from anywhere (Tailscale)
+
+Follow [remote-access.md](remote-access.md): approve the laptop's /32 route
+and add a split-DNS nameserver for `lab.home.arpa` in the Tailscale admin
+console. Then every service works from your phone on mobile data.
+
 ## 7. First-run setup of apps
 
 | URL | What to do |

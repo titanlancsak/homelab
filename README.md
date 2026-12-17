@@ -23,7 +23,7 @@ and operated the way a small production platform would be:
 | **Kubernetes** | K3s with embedded etcd, secrets encryption at rest, API audit logging, CIS-style `protect-kernel-defaults`, Pod Security Admission labels per namespace, NetworkPolicies. |
 | **GitOps** | Flux reconciles everything from this repo, with explicit `dependsOn` ordering (CRDs → configs → monitoring → apps), drift correction and pruning. Renovate opens PRs for chart and image updates. |
 | **Ingress & TLS** | Traefik (bundled with K3s) with HTTP→HTTPS redirect, HSTS/security headers, TLS 1.2+. cert-manager runs a private root CA issuing a wildcard cert for `*.lab.home.arpa`. |
-| **Remote access** | Tailscale (WireGuard) mesh VPN, so no ports are opened on the router. |
+| **Remote access** | Tailscale (WireGuard) mesh VPN with split DNS and a /32 subnet route: every service works from anywhere at the same URL, with zero ports opened on the router ([details](docs/remote-access.md)). |
 | **Observability** | kube-prometheus-stack (Prometheus, Alertmanager, Grafana, node-exporter), Loki + Grafana Alloy for pod logs **and** the host's systemd journal, Uptime Kuma for black-box checks. Custom **laptop dashboard** (CPU temperature, battery level/health, AC status, power draw). |
 | **Alerting** | Custom rules for *running on battery* (power outage), low battery, battery wear, CPU overheating, stale backups and failed restore tests. |
 | **Backups** | Nightly restic backups (etcd snapshot + PV data + K3s credentials) with retention, plus a **weekly automated restore test**. Both export Prometheus metrics. |
@@ -131,6 +131,7 @@ flowchart LR
 ├── scripts/                    # bootstrap-secrets, validate-kubernetes, checks
 ├── docs/
 │   ├── getting-started.md
+│   ├── remote-access.md
 │   ├── adr/                    # Architecture Decision Records
 │   ├── runbooks/               # restore, disaster recovery, firewall debugging
 │   └── examples/               # Let's Encrypt DNS-01, Alertmanager → ntfy
@@ -162,6 +163,7 @@ Each significant choice is recorded as an ADR:
 4. [SOPS + age for secrets](docs/adr/0004-sops-age-for-secrets.md)
 5. [Host firewall in a dedicated nftables table](docs/adr/0005-dedicated-nftables-table.md)
 6. [Restic backups with automated restore tests](docs/adr/0006-restic-with-restore-tests.md)
+7. [Remote access with Tailscale split DNS and a /32 route](docs/adr/0007-remote-access-tailscale-split-dns.md)
 
 A few smaller ones worth calling out:
 
@@ -195,6 +197,7 @@ A few smaller ones worth calling out:
 - [ ] Application-consistent backups (SQLite `.backup` hooks) and Velero for PV snapshots
 - [ ] SLOs with Sloth/Pyrra for the user-facing apps
 - [ ] Immich (photos) and Nextcloud once RAM allows
+- [ ] Codify Tailscale ACLs, split DNS and route approval with Terraform
 - [ ] Kyverno policies (signed images, required resource limits)
 - [ ] Molecule tests for Ansible roles in CI
 - [ ] Second node (Raspberry Pi / mini PC) to practise multi-node K3s and Longhorn

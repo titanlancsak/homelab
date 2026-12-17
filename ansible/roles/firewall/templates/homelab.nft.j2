@@ -43,6 +43,9 @@ table inet homelab {
     # Tailscale: WireGuard direct connections + selected services over the tailnet
     udp dport 41641 accept
     iifname "tailscale0" tcp dport { {{ firewall_tcp_ports_tailnet | join(', ') }} } accept
+{% if firewall_dns_from_tailnet %}
+    iifname "tailscale0" meta l4proto { tcp, udp } th dport 53 accept
+{% endif %}
 
     # LAN services
     ip saddr @lan_v4 tcp dport { {{ firewall_tcp_ports_lan | join(', ') }} } accept

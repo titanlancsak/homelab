@@ -31,3 +31,32 @@
   when:
     - tailscale_authkey | length == 0
     - (tailscale_status.stdout | default('{}') | from_json).BackendState | default('') != 'Running'
+
+- name: Read current Tailscale preferences
+  ansible.builtin.command: tailscale debug prefs
+  register: tailscale_prefs
+  changed_when: false
+  failed_when: false
+  when: tailscale_advertise_lan_ip | bool
+
+- name: Advertise the laptop LAN IP as a /32 route
+  ansible.builtin.command: "tailscale set --advertise-routes={{ tailscale_lan_ip }}/32"
+  changed_when: true
+  when:
+    - tailscale_advertise_lan_ip | bool
+    - tailscale_lan_ip | length > 0
+    - tailscale_prefs.rc | default(1) == 0
+    - (tailscale_lan_ip + '/32') not in ((tailscale_prefs.stdout | default('{}') | from_json).AdvertiseRoutes | default([]) or [])
+
+- name: Read Tailscale IPv4 address
+  ansible.builtin.command: tailscale ip -4
+  register: tailscale_ip
+  changed_when: false
+  failed_when: false
+
+- name: Show remote access settings
+  ansible.builtin.debug:
+    msg:
+      - "Tailscale IP: {{ tailscale_ip.stdout | default('not connected yet') }}"
+      - "LAN IP advertised: {{ tailscale_lan_ip }}/32 (approve it in https://login.tailscale.com/admin/machines)"
+      - "Split DNS: nameserver {{ tailscale_ip.stdout | default('<tailscale ip>') }} restricted to lab.home.arpa"
